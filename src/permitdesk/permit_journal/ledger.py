@@ -16,7 +16,9 @@ def metric(estimate,raw,asof):
         if closed.permit in verified and verified[closed.permit]!=closed:
             raise ValueError("同一许可有相互矛盾的结案")
         verified[closed.permit]=closed
-    matched=[(estimate[key].probability,bool(item.late),key) for key,item in verified.items() if key in estimate]
+    reviewable=[key for key,note in estimate.items() if getattr(note,"trusted",True)]
+    pending=[key for key in verified if key in estimate and key not in reviewable]
+    matched=[(estimate[key].probability,bool(item.late),key) for key,item in verified.items() if key in reviewable]
     levels=defaultdict(list)
     for score,truth,key in matched:
         levels[score].append(truth)
@@ -38,7 +40,7 @@ def metric(estimate,raw,asof):
         rows.append({"bucket":idx,"n":len(group),"calibrated":average(0),"realized":average(1)})
     brier=fsum((score-truth)**2 for score,truth,_ in matched)/len(matched) if matched else None
     return HoldoutReport(len(verified),len(matched),pos,brier,ap/pos if pos else None,
-                         sum(not group for group in buckets),tuple(rows))
+                         sum(not group for group in buckets),tuple(rows),len(pending))
 
 def integrity(orders,config):
     seen=set()

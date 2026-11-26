@@ -25,11 +25,21 @@ def monotone_bins(values):
             blocks[-2:]=[[a[0],b[1],a[2]+b[2],a[3]+b[3],a[4]+b[4]]]
     return tuple(((high+1)/len(values),p/n,known) for _,high,p,n,known in blocks)
 
-def fit(samples,policy):
+def calibrate_buckets(model,rows):
+    hist=[[0,0] for _ in range(8)]
+    for row in rows:
+        p=sigmoid(logit(model,row.values))
+        cell=hist[min(7,int(p*8))]
+        cell[0]+=row.outcome
+        cell[1]+=1
+    return monotone_bins(hist)
+
+def fit(samples,policy,calibration=None,uncalibrated=False):
     if policy.cut_low>policy.cut_high:
         raise ValueError("审理评分阈值反向")
     profiles=samples.history
-    if not profiles or any(row.outcome is None for row in (*profiles,*samples.calibration)):
+    calibration_rows=samples.calibration if calibration is None else calibration
+    if not profiles or any(row.outcome is None for row in (*profiles,*calibration_rows)):
         raise ValueError("缺少已结案训练标签")
     positives=sum(row.outcome for row in profiles)
     cols=tuple(zip(*(row.values for row in profiles),strict=True))
@@ -56,17 +66,16 @@ def fit(samples,policy):
         if change<1e-7:
             break
     fitted=Model(policy,tuple(betas),centers,dispersions,(),positives,count)
-    hist=[[0,0] for _ in range(8)]
-    for row in samples.calibration:
-        p=sigmoid(logit(fitted,row.values))
-        cell=hist[min(7,int(p*8))]
-        cell[0]+=row.outcome
-        cell[1]+=1
-    return replace(fitted,buckets=monotone_bins(hist))
+    if uncalibrated:
+        return fitted
+    return replace(fitted,buckets=calibrate_buckets(fitted,calibration_rows))
 
 def assess(model,record):
     raw=sigmoid(logit(model,record.values))
-    _,guess,support=next(item for item in model.buckets if raw<=item[0])
+    if model.buckets:
+        _,guess,support=next(item for item in model.buckets if raw<=item[0])
+    else:
+        guess,support=raw,0
     normalized=normalize(record.values,model.center,model.spread)
     in_domain=max(abs(x) for x in normalized)<=model.policy.reject
     reliability="正常" if in_domain and support>=model.policy.low_count and 0<model.labels<model.train else "谨慎"

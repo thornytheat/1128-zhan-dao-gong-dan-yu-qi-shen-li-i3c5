@@ -86,3 +86,4 @@ class HoldoutReport:
     average_precision: float | None
     null_buckets: int
     rows: tuple[dict,...]
+    pending_review: int = 0

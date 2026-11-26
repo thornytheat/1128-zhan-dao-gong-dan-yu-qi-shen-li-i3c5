@@ -40,6 +40,28 @@ def test_right_edge_probability_bucket():
     assert result.rows[4]["n"]==1 and result.rows[4]["realized"]==1
     assert result.avg_brier==0 and result.average_precision==1
 
+def test_pending_review_notes_are_excluded_from_reconciliation_error():
+    # 待核单不参与 Brier/AP/分桶，只计入待核数量；采信单照常对账。
+    trusted=O(probability=.9,trusted=True)
+    pending=O(probability=.05,trusted=False)
+    receipts=[trace("P",late=True),trace("Q",late=True)]
+    result=metric({"P":trusted,"Q":pending},receipts,500)
+    assert result.reviews==2 and result.observed==1 and result.pending_review==1
+    assert result.avg_brier==pytest.approx((.9-1)**2)
+    assert result.pos==1 and result.average_precision==1.0
+    assert sum(row["n"] for row in result.rows)==1
+
+def test_all_pending_review_leaves_error_undefined_but_count_kept():
+    pending=O(probability=.4,trusted=False)
+    result=metric({"P":pending},[trace(late=False)],500)
+    assert result.observed==0 and result.pending_review==1
+    assert result.avg_brier is None and result.average_precision is None
+
+def test_legacy_notes_without_trust_flag_default_to_reviewable():
+    # 旧调用方未带 trusted 字段时按采信处理，保持向后兼容。
+    result=metric({"P":O(probability=.1)},[trace(late=False)],500)
+    assert result.observed==1 and result.pending_review==0
+
 def test_tampered_secondary_signature():
     stat,reason=integrity([scheduled(second="韩")],{})
     assert not stat["passed"] and reason[0]["issue"]=="invalid_slot_or_signatures"

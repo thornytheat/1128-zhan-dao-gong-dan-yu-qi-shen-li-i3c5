@@ -100,3 +100,6 @@ class RiskNote:
     reliability: str
     label: str
     evidence: tuple[int,...]
+    trusted: bool = True
+    trust_reason: str = "本区校准采信"
+    calibration_source: str = "本区"

@@ -11,9 +11,9 @@ AI/ML / 传统ML · 市政占道工单逾期预测与许可复核排班
 | M1 | 许可流转 | 标准道路名去重、锁定可见修订与材料清单，隔离撤回和同版冲突 | `src/permitdesk/permit_intake/inbox.py` `src/permitdesk/permit_intake/contracts.py` `src/permitdesk/permit_intake/service.py` | `tests/test_permit_intake.py` |
 | M2 | 日历折算 | 按半开班表剔除节假日及材料补正暂停，换算实际审理分钟和截止时刻 | `src/permitdesk/calendar_intervals/business_time.py` `src/permitdesk/calendar_intervals/contracts.py` `src/permitdesk/calendar_intervals/service.py` | `tests/test_calendar_intervals.py` |
 | M3 | 审理特征 | 占道范围、法定消耗、材料和辖区负载形成时点特征并隔离迟结案标签 | `src/permitdesk/review_features/snapshot.py` `src/permitdesk/review_features/contracts.py` `src/permitdesk/review_features/service.py` | `tests/test_review_features.py` |
-| M4 | 超期概率 | 逻辑回归处理少数超期，冻结缩放，用独立留出桶保序校准并检查异常工况 | `src/permitdesk/deadline_classifier/classifier.py` `src/permitdesk/deadline_classifier/contracts.py` `src/permitdesk/deadline_classifier/service.py` | `tests/test_deadline_classifier.py` |
+| M4 | 超期概率 | 逻辑回归处理少数超期，冻结缩放，用独立留出桶保序校准并检查异常工况；按辖区采信门裁定概率采信或待核 | `src/permitdesk/deadline_classifier/classifier.py` `src/permitdesk/deadline_classifier/trust_gate.py` `src/permitdesk/deadline_classifier/contracts.py` `src/permitdesk/deadline_classifier/service.py` | `tests/test_deadline_classifier.py` `tests/test_trust_gate.py` |
 | M5 | 审理编组 | 按应急和法定剩余时间排队，强制辖区、资质、班内时段及大占道双签审 | `src/permitdesk/review_roster/staffing.py` `src/permitdesk/review_roster/contracts.py` `src/permitdesk/review_roster/service.py` | `tests/test_review_roster.py` |
-| M6 | 许可追溯 | 工单回执事后计算分组 AP、Brier 和空桶，验证双签证据和依赖版本摘要 | `src/permitdesk/permit_journal/ledger.py` `src/permitdesk/permit_journal/contracts.py` `src/permitdesk/permit_journal/service.py` | `tests/test_permit_journal.py` |
+| M6 | 许可追溯 | 工单回执事后计算分组 AP、Brier 和空桶，待核单不进误差只计数，验证双签证据和依赖版本摘要 | `src/permitdesk/permit_journal/ledger.py` `src/permitdesk/permit_journal/contracts.py` `src/permitdesk/permit_journal/service.py` | `tests/test_permit_journal.py` |
 
 ## 边界案例
 
@@ -30,3 +30,6 @@ AI/ML / 传统ML · 市政占道工单逾期预测与许可复核排班
 | TRAP-44 | 未校准置信度排先后 | 把分类分数当真实概率 | 区间保序校准和分布外拦截 | `src/permitdesk/deadline_classifier/classifier.py` | `tests/test_deadline_classifier.py::test_isotonic_calibration_pooling` |
 | TRAP-53 | 混长短工单改变概率 | 依赖当前推断批统计 | 冻结训练归一化 | `src/permitdesk/deadline_classifier/classifier.py` | `tests/test_deadline_classifier.py::test_inference_is_independent_of_batch` |
 | TRAP-54 | 模型或日历变化 | 沿用老签审凭证 | 依赖签名重新生成 | `src/permitdesk/permit_journal/ledger.py` | `tests/test_permit_journal.py::test_source_model_and_calendar_invalidate_receipt` |
+| TRAP-61 | 本区校准不足直接套用全市概率 | 把借用概率当作已核验概率 | 本区留出结案上比较借用与校准前 MSE，更差或无留出则待核 | `src/permitdesk/deadline_classifier/trust_gate.py` | `tests/test_trust_gate.py::test_borrowed_probability_worse_than_raw_on_holdout_is_pending` |
+| TRAP-62 | 留出结案参加校准 | 标签泄漏抬高自评 | 按结案时点切出留出段，校准桶只统计本区校准段 | `src/permitdesk/deadline_classifier/trust_gate.py` | `tests/test_trust_gate.py::test_holdout_rows_never_enter_calibration_buckets` |
+| TRAP-63 | 待核概率进入回执误差 | 未核验概率污染 Brier/AP | 对账只取采信单，待核单仅计入 `pending_review` | `src/permitdesk/permit_journal/ledger.py` | `tests/test_permit_journal.py::test_pending_review_notes_are_excluded_from_reconciliation_error` |
